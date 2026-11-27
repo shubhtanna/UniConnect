@@ -88,11 +88,48 @@ const comment = await call(`/api/feed/${postId}/comments`, {
   headers: { Cookie: cookie, "Content-Type": "application/json" },
   body: JSON.stringify({ text: "A verified smoke-test comment." }),
 });
-await call(`/api/feed/${postId}/report`, { method: "POST", headers: { Cookie: cookie } });
-await call(`/api/feed/${postId}/comments/${comment.body.commentId}/report`, {
+// Nobody can report their own content, so a second student files the reports.
+const reporterEmail = `phase4.reporter+${Date.now()}@mastersunion.org`;
+const reporterCode = await call("/api/auth/request-otp", {
   method: "POST",
-  headers: { Cookie: cookie },
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ email: reporterEmail }),
 });
+const reporterSession = await call("/api/auth/verify-otp", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ email: reporterEmail, otp: reporterCode.body.devOtp }),
+});
+const reporterCookie = reporterSession.response.headers.get("set-cookie")?.split(";", 1)[0];
+await call("/api/profile/complete", {
+  method: "POST",
+  headers: { Cookie: reporterCookie, "Content-Type": "application/json" },
+  body: JSON.stringify({
+    name: "Phase Four Reporter",
+    profilePhotoUrl: photo.body.url,
+    resumeUrl: "/api/files/smoke-resume",
+    cohort: "PGP AIAS 27",
+    skills: ["Moderation"],
+    workExperience: [],
+    education: [],
+    currentProject: "Testing reports.",
+    lookingFor: "Collaborators",
+    linkedinUrl: "",
+    contactLink: `mailto:${reporterEmail}`,
+    fieldsFilledManually: [],
+  }),
+});
+const report = {
+  method: "POST",
+  headers: { Cookie: reporterCookie, "Content-Type": "application/json" },
+  body: JSON.stringify({ category: "spam_or_scam", reason: "Smoke test report with a reason." }),
+};
+for (const path of [`/api/feed/${postId}/report`, `/api/feed/${postId}/comments/${comment.body.commentId}/report`]) {
+  await call(path, report);
+  await call(path, report, 409);
+  await call(path, { method: "POST", headers: { Cookie: reporterCookie } }, 400);
+  await call(path, { ...report, headers: { ...report.headers, Cookie: cookie } }, 403);
+}
 
 const spotlightIds = [];
 for (const index of [1, 2]) {

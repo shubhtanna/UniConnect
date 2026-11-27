@@ -1,19 +1,32 @@
 import { createHash } from "crypto";
 import { getServerEnv } from "@/lib/env";
+import { logServerError } from "@/lib/logger";
 
 export async function createProfileEmbedding(text: string) {
   const env = getServerEnv();
   if (!env.OPENAI_API_KEY) return createLocalEmbedding(text);
 
+  // An expired key, empty credit or provider outage must not block profile saves or search.
+  try {
+    return await createAiEmbedding(text);
+  } catch (error) {
+    logServerError("embedding_fallback", error, "warn");
+    return createLocalEmbedding(text);
+  }
+}
+
+async function createAiEmbedding(text: string) {
+  const env = getServerEnv();
   const response = await fetch("https://api.openai.com/v1/embeddings", {
     method: "POST",
+    signal: AbortSignal.timeout(15_000),
     headers: {
       Authorization: `Bearer ${env.OPENAI_API_KEY}`,
       "Content-Type": "application/json",
     },
     body: JSON.stringify({ model: env.OPENAI_EMBEDDING_MODEL, input: text.slice(0, 50_000), dimensions: env.OPENAI_EMBEDDING_DIMENSIONS }),
   });
-  if (!response.ok) throw new Error("Embedding provider failed");
+  if (!response.ok) throw new Error(`Embedding provider failed (${response.status})`);
   const result = (await response.json()) as { data?: Array<{ embedding?: number[] }> };
   const embedding = result.data?.[0]?.embedding;
   if (!embedding?.length) throw new Error("Embedding provider returned no vector");

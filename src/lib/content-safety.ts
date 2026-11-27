@@ -15,6 +15,15 @@ const blockedTerms = [
   "randi",
 ];
 
+// Listed explicitly: matching any word that merely contains a short term would
+// reject innocent words and names.
+const blockedForms = [
+  "assholes", "bastards", "bitches", "bitching", "bitchy", "bullshit", "cunts",
+  "fucks", "fucked", "fucker", "fuckers", "fucking", "fuckin", "fuckoff",
+  "motherfuckers", "motherfucking", "shits", "shitty", "shittier", "shittiest",
+  "shitting", "shithead", "shitheads", "chutiyas", "gandus", "haramis",
+];
+
 const shortenerHosts = new Set([
   "bit.ly",
   "cutt.ly",
@@ -35,10 +44,12 @@ export function contentSafetyIssue(
   const normalized = normalizeForModeration(value);
   const compact = normalized.replace(/[^a-z0-9]+/g, "");
   const words: string[] = normalized.match(/[a-z0-9]+/g) ?? [];
-  const blocked = blockedTerms.find(
-    (term) =>
-      words.includes(term) || (term.length >= 6 && compact.includes(term)),
-  );
+  const blocked =
+    blockedForms.some((form) => words.includes(form)) ||
+    blockedTerms.some(
+      (term) =>
+        words.includes(term) || (term.length >= 6 && compact.includes(term)),
+    );
   if (blocked) return "Please remove abusive or inappropriate language.";
   if (/<\s*\/?\s*(script|iframe|object|embed|form|svg)\b/i.test(value)) {
     return "HTML or executable content is not allowed.";
@@ -86,6 +97,8 @@ function normalizeForModeration(value: string) {
     .normalize("NFKC")
     .replace(/[\u200B-\u200D\u2060\uFEFF]/g, "")
     .toLowerCase()
+    // A closing "!" is punctuation, not a stand-in for the letter i.
+    .replace(/!+(?=$|[\s.,;:?)"'])/g, " ")
     .replace(/[@4]/g, "a")
     .replace(/[3]/g, "e")
     .replace(/[1!|]/g, "i")

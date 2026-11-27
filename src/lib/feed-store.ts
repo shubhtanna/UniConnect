@@ -361,7 +361,13 @@ export async function reportPost(
       $inc: { reportCount: 1 },
     },
   );
-  if (!result.matchedCount) throw new PostNotFoundError();
+  if (!result.matchedCount) {
+    const post = await Post.findById(postId).select("authorId +reports").lean();
+    throw reportRejection(
+      post && { ownerId: post.authorId, reports: post.reports },
+      userId,
+    );
+  }
 }
 
 export async function reportComment(
@@ -411,7 +417,28 @@ export async function reportComment(
       $inc: { "comments.$.reportCount": 1 },
     },
   );
-  if (!result.matchedCount) throw new PostNotFoundError();
+  if (!result.matchedCount) {
+    const post = await Post.findById(postId).select("+comments.reports").lean();
+    const comment = post?.comments.find(
+      (item) => String((item as { _id?: unknown })._id) === commentId,
+    );
+    throw reportRejection(
+      comment && { ownerId: comment.userId, reports: comment.reports },
+      userId,
+    );
+  }
+}
+
+// Explains why a report matched nothing: missing, repeated, or your own content.
+export function reportRejection(
+  target: { ownerId: unknown; reports?: unknown[] } | null | undefined,
+  userId: string,
+) {
+  if (target?.reports?.some((id) => String(id) === userId))
+    return new AlreadyReportedError();
+  if (target && String(target.ownerId) === userId)
+    return new ForbiddenFeedActionError();
+  return new PostNotFoundError();
 }
 
 async function countSpotlightsToday(authorId: string) {

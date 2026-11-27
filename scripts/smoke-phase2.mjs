@@ -121,14 +121,14 @@ const invalidResponse = await fetch(`${baseUrl}/api/profile/complete`, {
   body: JSON.stringify({
     ...profileInput,
     skills: Array.from({ length: 34 }, (_, index) => `Skill ${index + 1}`),
-    education: [{ institution: "MU", degree: "PGP", year: "" }],
+    education: [{ institution: "MU", degree: "", year: "" }],
     linkedinUrl: "not a url",
   }),
 });
 assert.equal(invalidResponse.status, 400);
 const invalidBody = await invalidResponse.json();
 assert.match(invalidBody.fieldErrors.skills, /34 unique skills/);
-assert.match(invalidBody.fieldErrors["education.0.year"], /Education entry 1 — Year/);
+assert.match(invalidBody.fieldErrors["education.0.degree"], /Education entry 1 — Degree/);
 assert.match(invalidBody.fieldErrors.linkedinUrl, /^LinkedIn URL:/);
 
 const completed = await jsonRequest("/api/profile/complete", {

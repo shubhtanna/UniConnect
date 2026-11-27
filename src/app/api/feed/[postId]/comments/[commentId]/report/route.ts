@@ -23,7 +23,13 @@ export async function POST(
   });
   if (!limit.allowed) return rateLimitResponse(limit.retryAfter);
   try {
-    const parsed = reportSchema.safeParse(await request.json());
+    const body = await request.json().catch(() => null);
+    if (!body)
+      return NextResponse.json(
+        { error: "Tell us why you are reporting this" },
+        { status: 400 },
+      );
+    const parsed = reportSchema.safeParse(body);
     if (!parsed.success)
       return NextResponse.json(
         {
